@@ -3,21 +3,19 @@ using UnityEngine.InputSystem;
 
 public class PlayerMovement : MonoBehaviour
 {
-    [SerializeField] float moveSpeed = 6f;
-    [SerializeField] float jumpForce = 12f;
-    [SerializeField] Transform groundCheck;
-    [SerializeField] float groundCheckRadius = 0.1f;
-    [SerializeField] LayerMask groundLayer;
+    public float moveSpeed = 6f;
+    public GameObject bulletPrefab;
+    public Vector2 gunOffset = new Vector2(0.6f, 0f);
+    public float jumpForce = 2f;
 
     Rigidbody2D rb;
-    SpriteRenderer spriteRenderer;
-    float moveInput;
-    bool jumpPressed;
+    SpriteRenderer sr;
+    bool isGrounded;
 
-    void Awake()
+    void Start()
     {
+        sr = GetComponent<SpriteRenderer>();
         rb = GetComponent<Rigidbody2D>();
-        spriteRenderer = GetComponent<SpriteRenderer>();
     }
 
     void Update()
@@ -25,29 +23,61 @@ public class PlayerMovement : MonoBehaviour
         var kb = Keyboard.current;
         if (kb == null) return;
 
-        moveInput = 0f;
-        if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput -= 1f;
-        if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput += 1f;
+        float move = 0f;
+        if (kb.aKey.isPressed) move = -1f;
+        if (kb.dKey.isPressed) move = 1f;
 
-        if (kb.spaceKey.wasPressedThisFrame || kb.wKey.isPressed || kb.upArrowKey.isPressed) jumpPressed = true;
+        if (move > 0) sr.flipX = false;
+        else if (move < 0) sr.flipX = true;
 
-        if (moveInput > 0)
-            spriteRenderer.flipX = false;
-        else if (moveInput < 0)
-            spriteRenderer.flipX = true;
+        rb.linearVelocity = new Vector2(move * moveSpeed, rb.linearVelocity.y);
+
+        if (kb.spaceKey.wasPressedThisFrame && isGrounded)
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+        }
+
+        if (kb.fKey.wasPressedThisFrame)
+        {
+            Shoot();
+        }
+    }
+
+    void Shoot()
+    {
+        float direction = sr.flipX ? -1f : 1f;
+        Vector3 spawnPos = transform.position + new Vector3(direction * gunOffset.x, gunOffset.y, 0f);
+
+        GameObject bullet = Instantiate(bulletPrefab, spawnPos, Quaternion.identity);
+
+        // Check if it's the normal Bullet script and call its method
+        Bullet normalBullet = bullet.GetComponent<Bullet>();
+        if (normalBullet != null)
+        {
+            normalBullet.Shoot(direction);
+        }
+
+        // Check if it's the LethalBullet script and call its method
+        LethalBullet lethalBullet = bullet.GetComponent<LethalBullet>();
+        if (lethalBullet != null)
+        {
+            lethalBullet.SetDirection(direction);
+        }
     }
 
     void FixedUpdate()
     {
-        rb.linearVelocity = new Vector2(moveInput * moveSpeed, rb.linearVelocity.y);
-
-        if (jumpPressed && IsGrounded())
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
-        jumpPressed = false;
+        isGrounded = false;
     }
 
-    bool IsGrounded()
+    void OnCollisionStay2D(Collision2D other)
     {
-        return Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
+        foreach (ContactPoint2D contact in other.contacts)
+        {
+            if (contact.normal.y > 0.5f)
+            {
+                isGrounded = true;
+            }
+        }
     }
 }
